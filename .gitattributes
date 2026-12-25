@@ -1,0 +1,6 @@
+# BASIC programs are fed to EhBASIC as-is (stdin preload requires CRLF;
+# ASM.BAS/ASMX.BAS are LF in their canonical form).  Preserve the exact
+# bytes on every platform: no autocrlf conversion in either direction.
+*.BAS -text
+*.bas -text
+*.png binary

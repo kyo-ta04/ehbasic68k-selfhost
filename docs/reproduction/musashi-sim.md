@@ -6,11 +6,27 @@ Musashi（68000 CPUコア）を使ったホスト側シミュレータで、
 
 ## 環境
 
-- Windowsの場合はWSL2上で作業します。必要なのはgcc、make、python3です。
-- Musashi本体は同梱していません。利用者が入手し、`sim/musashi/` に
-  配置してください（ライセンスは配布元の条件に従います）。
-  確認時のMusashiの版ピンは記録に残っていないため、ここでは
-  示しません。
+- Windowsの場合はWSL2（Ubuntu）上で作業します。未導入なら管理者
+  PowerShellで `wsl --install`、再起動後にUbuntuの初期設定を済ませます。
+  リポジトリはWSLのホーム配下に置いてください（`/mnt/c/...` は
+  I/Oが遅く、実行権限まわりでも躓きます）。
+- ツールチェーンを入れます。
+
+  ```
+  sudo apt update
+  sudo apt install -y build-essential python3 unzip git
+  ```
+
+- Musashi本体は同梱していません。確認に使ったのは
+  [kstenerud/Musashi](https://github.com/kstenerud/Musashi)
+  Version 4.10、コミット `313ebf1`（無改変）です。入手して
+  `sim/musashi/` に配置してください（ライセンスは配布元の条件に
+  従います）。配置後に `sim/musashi/m68k.h` があることを確認します。
+
+  ```
+  git clone https://github.com/kstenerud/Musashi.git sim/musashi
+  cd sim/musashi && git checkout 313ebf1 && cd ../..
+  ```
 - EhBASICイメージも同梱していません。SIMを回すホスト側のEhBASICは、
   利用者が用意したイメージをハーネスに渡してください
   （ピンは [../pins.md](../pins.md)）。
