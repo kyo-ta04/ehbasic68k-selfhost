@@ -1,0 +1,52 @@
+# Lee Davison EhBASIC originals and shaped inputs derived from them.
+# Never commit these; supply your own copy and verify with
+# tools/check_hashes.py.  (basic/rdlnusr.asm is our own and tracked.)
+BASIC68K.ASM
+BASIC68K.INC
+basic68k.asm
+basic68k.inc
+lee352-generic-basic68k.asm
+lee352-generic-basic68k.inc
+SLOT6.TXT
+slot6.txt
+ehbasic-x68-send.txt
+BOARD352*.txt
+board352*.txt
+boss-send*.txt
+proto-*.txt
+
+# Generated binaries and assembler outputs
+*.bin
+*.X
+*.O
+*.lst
+kernel.c
+kernel2.c
+wrap.x
+dbg.x
+
+# Simulator: Musashi sources/objects are user-supplied
+sim/musashi/
+sim/obj/
+sim/obj_strict/
+sim/emu
+sim/emu_*
+sim/sim_catalog.h
+sim/masters/
+sim/spike/
+*.script
+*.out
+*.log
+
+# ROM / disk images (user-supplied)
+*.hds
+*.hdf
+*.d88
+*.xdf
+*.dim
+*.img
+*.rom
+
+# Python
+__pycache__/
+*.pyc

@@ -1,0 +1,253 @@
+; SLOTKERN: slot5/6 = file USR kernel for ASMX-H.BAS
+; Position independent. Installed at inbuf (RAMBASE+$3FC00).
+; Mailbox at KB+$400: +0 cmd, +1 slot, +2 err, +3 byte,
+;   +4 KC (long), +8 KS (word). Line buffer at KB+$500.
+; In buffer KB+$1000 (8K), out buffer KB+$3000 (8K).
+; Cmds: 1=TSEL 2=TNEW 3=TREW 4=TPUT 5=FLUSH/CLOSE 6=READLN
+	ORG	$0
+KSTART:
+	MOVEM.L	D0-D7/A0-A6,-(SP)
+	LEA	KSTART(PC),A6
+	LEA	$400(A6),A4	; mailbox
+	MOVEQ	#0,D0
+	MOVE.B	D0,2(A4)	; err = 0
+	MOVE.B	(A4),D0		; cmd
+	CMPI.B	#1,D0
+	BEQ	KTSEL
+	CMPI.B	#2,D0
+	BEQ	KTNEW
+	CMPI.B	#3,D0
+	BEQ	KTREW
+	CMPI.B	#4,D0
+	BEQ	KTPUT
+	CMPI.B	#5,D0
+	BEQ	KFLUSH
+	CMPI.B	#6,D0
+	BEQ	KREADLN
+	MOVE.B	#9,2(A4)
+KRET:
+	MOVEM.L	(SP)+,D0-D7/A0-A6
+	RTS
+
+; ---- TSEL: slot in MB+1 ----
+KTSEL:
+	MOVE.B	1(A4),D0
+	CMPI.B	#5,D0
+	BEQ	KTSOK
+	CMPI.B	#6,D0
+	BEQ	KTSOK
+	MOVE.B	#1,2(A4)
+	BRA	KRET
+KTSOK:
+	LEA	KCUR(PC),A0
+	MOVE.B	D0,(A0)
+	BRA	KRET
+
+; ---- TNEW: create/truncate SLOT5.X ----
+KTNEW:
+	BSR	KFLUSHB		; flush pending output
+	LEA	KH5(PC),A0
+	MOVE.W	(A0),D0
+	BMI	KTN1
+	MOVE.W	D0,-(SP)
+	DC.W	$FF3E		; _CLOSE
+	ADDQ.L	#2,SP
+KTN1:
+	CLR.W	-(SP)		; attr 0
+	LEA	KNAME5(PC),A0
+	MOVE.L	A0,-(SP)
+	DC.W	$FF3C		; _CREATE
+	ADDQ.L	#6,SP
+	LEA	KH5(PC),A0
+	MOVE.W	D0,(A0)
+	TST.L	D0
+	BPL	KRET
+	MOVE.B	#2,2(A4)
+	BRA	KRET
+
+; ---- TREW: rewind SLOT6.TXT (open if needed) ----
+KTREW:
+	LEA	KH6(PC),A0
+	MOVE.W	(A0),D0
+	BPL	KTR1
+	CLR.W	-(SP)		; mode 0 = read
+	LEA	KNAME6(PC),A0
+	MOVE.L	A0,-(SP)
+	DC.W	$FF3D		; _OPEN
+	ADDQ.L	#6,SP
+	LEA	KH6(PC),A0
+	MOVE.W	D0,(A0)
+	TST.L	D0
+	BPL	KTR2
+	MOVE.B	#3,2(A4)
+	BRA	KRET
+KTR1:
+	MOVE.W	#0,-(SP)	; seek mode 0 = top
+	CLR.L	-(SP)		; offset 0
+	MOVE.W	D0,-(SP)
+	DC.W	$FF42		; _SEEK
+	LEA	8(SP),SP
+	TST.L	D0
+	BPL	KTR2
+	MOVE.B	#4,2(A4)
+	BRA	KRET
+KTR2:
+	LEA	KINPOS(PC),A0
+	CLR.L	(A0)
+	LEA	KINLEN(PC),A0
+	CLR.L	(A0)
+	LEA	KINEEOF(PC),A0
+	CLR.B	(A0)
+	BRA	KRET
+
+; ---- TPUT: byte in MB+3 ----
+KTPUT:
+	LEA	KOUTPOS(PC),A0
+	MOVE.L	(A0),D1
+	LEA	$3000(A6),A1
+	MOVE.B	3(A4),(A1,D1.L)
+	ADDQ.L	#1,D1
+	MOVE.L	D1,(A0)
+	CMPI.L	#8192,D1
+	BCS	KRET
+	BSR	KFLUSHB
+	BRA	KRET
+
+; ---- FLUSH/CLOSE ----
+KFLUSH:
+	BSR	KFLUSHB
+	LEA	KH5(PC),A0
+	MOVE.W	(A0),D0
+	BMI	KF1
+	MOVE.W	D0,-(SP)
+	DC.W	$FF3E		; _CLOSE
+	ADDQ.L	#2,SP
+	LEA	KH5(PC),A0
+	MOVE.W	#-1,(A0)
+KF1:
+	LEA	KH6(PC),A0
+	MOVE.W	(A0),D0
+	BMI	KRET
+	MOVE.W	D0,-(SP)
+	DC.W	$FF3E		; _CLOSE
+	ADDQ.L	#2,SP
+	LEA	KH6(PC),A0
+	MOVE.W	#-1,(A0)
+	BRA	KRET
+
+; flush out buffer (internal; preserves A4/A6, sets err on fail)
+KFLUSHB:
+	LEA	KOUTPOS(PC),A0
+	MOVE.L	(A0),D1
+	BEQ	KFBRET
+	LEA	KH5(PC),A0
+	MOVE.W	(A0),D0
+	BMI	KFBERR
+	MOVE.L	D1,-(SP)	; length
+	LEA	$3000(A6),A1
+	MOVE.L	A1,-(SP)	; buffer
+	MOVE.W	D0,-(SP)	; handle
+	DC.W	$FF40		; _WRITE
+	LEA	10(SP),SP
+	CMP.L	D1,D0
+	BNE	KFBERR
+	LEA	KOUTPOS(PC),A0
+	CLR.L	(A0)
+KFBRET:
+	RTS
+KFBERR:
+	MOVE.B	#5,2(A4)
+	LEA	KOUTPOS(PC),A0
+	CLR.L	(A0)
+	RTS
+
+; ---- READLN: one line to KB+$500, KC/KS in mailbox ----
+KREADLN:
+	LEA	$500(A6),A2	; line buffer
+	MOVEQ	#0,D5		; count
+KRL1:
+	BSR	KGETB		; D0 = byte, carry clear = EOF
+	BCC	KRL_EOF
+	CMPI.B	#10,D0		; LF ends line
+	BEQ	KRL_DONE
+	CMPI.B	#13,D0		; CR skipped
+	BEQ	KRL1
+	MOVE.B	D0,(A2)+
+	ADDQ.L	#1,D5
+	CMPI.L	#511,D5
+	BCS	KRL1
+	; line buffer full: more follows
+	MOVE.L	D5,4(A4)
+	MOVE.W	#2,8(A4)
+	BRA	KRET
+KRL_DONE:
+	MOVE.L	D5,4(A4)
+	MOVE.W	#0,8(A4)
+	BRA	KRET
+KRL_EOF:
+	MOVE.L	D5,4(A4)
+	TST.L	D5
+	BNE	KRL_PART
+	MOVE.W	#1,8(A4)	; EOF, no data
+	BRA	KRET
+KRL_PART:
+	MOVE.W	#0,8(A4)	; partial last line
+	BRA	KRET
+
+; get one byte from slot6 buffer: D0=byte, carry set; carry clear=EOF
+KGETB:
+	LEA	KINPOS(PC),A0
+	MOVE.L	(A0),D1
+	LEA	KINLEN(PC),A0
+	CMP.L	(A0),D1
+	BCS	KGB1
+	; refill
+	LEA	KINEEOF(PC),A0
+	TST.B	(A0)
+	BNE	KGB_EOF
+	LEA	KH6(PC),A0
+	MOVE.W	(A0),D0
+	BMI	KGB_EOF
+	MOVE.L	#8192,-(SP)
+	LEA	$1000(A6),A1
+	MOVE.L	A1,-(SP)
+	MOVE.W	D0,-(SP)
+	DC.W	$FF3F		; _READ
+	LEA	10(SP),SP
+	TST.L	D0
+	BGT	KGB2
+	LEA	KINEEOF(PC),A0
+	MOVE.B	#1,(A0)
+	BRA	KGB_EOF
+KGB2:
+	LEA	KINLEN(PC),A0
+	MOVE.L	D0,(A0)
+	LEA	KINPOS(PC),A0
+	CLR.L	(A0)
+	MOVEQ	#0,D1
+KGB1:
+	LEA	$1000(A6),A1
+	MOVEQ	#0,D0
+	MOVE.B	(A1,D1.L),D0
+	ADDQ.L	#1,D1
+	LEA	KINPOS(PC),A0
+	MOVE.L	D1,(A0)
+	ORI.B	#1,CCR		; carry set
+	RTS
+KGB_EOF:
+	ANDI.B	#$FE,CCR	; carry clear
+	RTS
+
+; ---- state (initial values poked from DATA) ----
+KCUR:	DC.B	0
+KINEEOF: DC.B	0
+KH5:	DC.W	-1
+KH6:	DC.W	-1
+KINPOS:	DC.L	0
+KINLEN:	DC.L	0
+KOUTPOS: DC.L	0
+KNAME5:	DC.B	'SLOT5.X',0
+KNAME6:	DC.B	'SLOT6.TXT',0
+	EVEN
+KEND:
+	END
